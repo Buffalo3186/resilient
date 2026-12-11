@@ -62,6 +62,36 @@ async function checkPublishRights(token) {
   return response.status;
 }
 
+/**
+ * Проверяет, подходит ли токен для публикации.
+ *
+ * Главная заминка — двухфакторная аутентификация. Если она включена
+ * на аккаунте, а у токена не отмечен её обход (bypass_2fa), реестр
+ * отклоняет публикацию с 403, и по тексту ошибки не сразу понятно,
+ * что дело именно в этом флаге. Поэтому проверяем заранее.
+ */
+async function checkTokenProperties(token) {
+  const response = await fetch("https://registry.npmjs.org/-/npm/v1/tokens", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    // Список токенов доступен не всегда — это не повод останавливаться
+    return null;
+  }
+
+  const data = await response.json();
+  const tokens = data.objects ?? [];
+  const current = tokens.find((entry) => entry.token && token.includes(entry.token.slice(0, 8)));
+
+  return {
+    bypass2fa: current?.bypass_2fa === true,
+    expiry: current?.expiry ?? null,
+    permissions: current?.permissions ?? [],
+    known: Boolean(current),
+  };
+}
+
 console.log("\n=== Настройка токена npm ===\n");
 console.log("Токен вводится скрытно: символы не отображаются на экране.");
 console.log("Вставьте токен правой кнопкой мыши или сочетанием Ctrl+V.\n");
@@ -103,6 +133,38 @@ console.log(`  ${green("✓")} токен действителен, пользо
 const status = await checkPublishRights(token);
 if (status === 200) {
   console.log(yellow(`  ! пакет @resilient/rpc уже существует в реестре — проверьте версию`));
+}
+
+// Проверяем обход 2FA: без него публикация упадёт с 403
+const properties = await checkTokenProperties(token);
+
+if (properties && properties.known === false) {
+  console.log(yellow("  ! сведения о токене недоступны — проверка обхода 2FA пропущена"));
+} else if (properties) {
+  const canPublish = properties.permissions.some(
+    (entry) => entry.name === "package" && entry.action === "write",
+  );
+
+  if (canPublish) {
+    console.log(`  ${green("✓")} право на публикацию пакетов есть`);
+  } else {
+    console.log(yellow("  ! у токена нет права «Packages and scopes: Read and write»"));
+    console.log(yellow("    Публикация не пройдёт. Создайте токен с этим правом."));
+  }
+
+  if (properties.bypass2fa) {
+    console.log(`  ${green("✓")} обход двухфакторной аутентификации разрешён`);
+  } else {
+    console.log(yellow("\n  ! Обход 2FA у токена ВЫКЛЮЧЕН."));
+    console.log(yellow("    Если на аккаунте включена двухфакторная аутентификация,"));
+    console.log(yellow("    реестр отклонит публикацию с ошибкой 403."));
+    console.log(yellow("    Исправляется в настройках токена: включите «Bypass 2FA».\n"));
+  }
+
+  if (properties.expiry) {
+    const days = Math.round((Date.parse(properties.expiry) - Date.now()) / 86_400_000);
+    console.log(`  срок действия токена: ${days} дн. (до ${properties.expiry.slice(0, 10)})`);
+  }
 }
 
 // Сохраняем, дополняя существующий файл, чтобы не потерять другие настройки

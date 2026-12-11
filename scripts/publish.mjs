@@ -60,11 +60,28 @@ if (!pnpmPath) {
 
 const isJavaScript = /\.(mjs|cjs|js)$/i.test(pnpmPath);
 
+/**
+ * Дочерние процессы запускаются с каталогом Node в PATH.
+ *
+ * pnpm вызывает `node` для своих скриптов, а в этой сборке каталог Node
+ * в PATH не прописан: получается «'node' is not recognized». Добавляем
+ * его только для дочерних процессов, не трогая окружение пользователя.
+ */
+const childEnv = {
+  ...process.env,
+  PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+};
+
 /** Запускает pnpm. */
 function pnpm(args, options = {}) {
   const command = isJavaScript ? process.execPath : pnpmPath;
   const fullArgs = isJavaScript ? [pnpmPath, ...args] : args;
-  return execFileSync(command, fullArgs, { encoding: "utf8", cwd: root, ...options });
+  return execFileSync(command, fullArgs, {
+    encoding: "utf8",
+    cwd: root,
+    env: childEnv,
+    ...options,
+  });
 }
 
 console.log("\n=== Проверка входа в npm ===\n");

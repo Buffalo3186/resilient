@@ -130,12 +130,20 @@ for (const file of ["README.md", "LICENSE", "CHANGELOG.md", ".gitignore", "PUBLI
 console.log("\n=== Авторизация ===");
 
 if (existsSync(GH)) {
-  const authStatus = run(GH, ["auth", "status"]);
-  const text = typeof authStatus === "string" ? authStatus : String(authStatus.error ?? "");
-  if (/Logged in/i.test(text)) {
+  // Проверяем не текстом, а кодом возврата: при отсутствии входа gh пишет
+  // сообщение в stderr и возвращает ненулевой код. Поиск подстроки
+  // «Logged in» в этом случае даёт ложное срабатывание, потому что
+  // при перехвате вывода строка оказывается пустой.
+  const statusResult = run(GH, ["auth", "status"]);
+  const failed = typeof statusResult === "object" && "error" in statusResult;
+  const output = typeof statusResult === "string" ? statusResult : String(statusResult.error ?? "");
+
+  if (!failed && /Logged in/i.test(output)) {
     ok("gh авторизован — можно загружать");
   } else {
     warn("gh не авторизован: перед push нужен вход");
+    const hint = output.split("\n").find((line) => line.trim().length > 0);
+    if (hint) console.log(`      ${hint.trim()}`);
   }
 } else {
   warn("gh не установлен, авторизацию проверьте вручную");

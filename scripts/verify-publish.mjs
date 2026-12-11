@@ -9,8 +9,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -21,77 +19,68 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, "..");
 const sandbox = join(root, ".pack-check");
 
-// Для упаковки и установки нужен пакетный менеджер. Выбираем первый
-// доступный: npm идёт в комплекте с Node, поэтому в CI он есть всегда;
-// pnpm используется, если npm недоступен (например, в урезанной сборке).
+// Для упаковки и установки нужен пакетный менеджер.
 //
-// Важная деталь: в PATH инструменты лежат по-разному. На Linux это
-// shell-скрипт без расширения, на Windows — .cmd. Скрипт без расширения
-// нельзя запустить напрямую через CreateProcess (будет ENOENT), поэтому
-// для каждого найденного файла определяется способ запуска.
+// Используем pnpm: он есть и в CI (ставится отдельным экшеном),
+// и в этой сборке. npm намеренно не берём — на Windows его обёртка
+// npm.cmd не запускается через execFileSync без shell (ошибка EINVAL),
+// а включать shell означает возиться с экранированием аргументов
+// и с путями, содержащими пробелы и кириллицу.
+//
+// Способ запуска зависит от того, что нашлось:
+//  - .mjs/.cjs/.js — JavaScript, запускаем через node;
+//  - .cmd/.exe — исполняемая обёртка Windows, запускаем напрямую;
+//  - файл без расширения — рабочий скрипт Linux и macOS; на Windows
+//    такие обёртки не исполняются, поэтому пропускаем.
 function describeTool(path) {
   if (/\.(mjs|cjs|js)$/i.test(path)) {
-    // JavaScript-файл: запускаем через node
     return { command: process.execPath, args: [path] };
   }
   if (/\.(cmd|exe|bat)$/i.test(path)) {
-    // Исполняемая обёртка Windows: запускаем напрямую
     return { command: path, args: [] };
   }
-  // Файл без расширения. На Linux это рабочий shell-скрипт, на Windows —
-  // обёртка для bash, которую система не исполнит. Различаем по платформе.
-  if (process.platform === "win32") {
-    return null; // на Windows такой файл бесполезен
-  }
+  if (process.platform === "win32") return null;
   return { command: path, args: [] };
 }
 
-/** Ищет инструмент в PATH и рядом с Node. */
-function findTool(names) {
+/** Ищет pnpm в PATH и рядом с Node. */
+function findPnpm() {
   const pathEntries = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-  const suffixes = process.platform === "win32" ? [".cmd", ".exe", ""] : ["", ".cmd"];
+  const suffixes = process.platform === "win32" ? [".cmd", ".exe"] : ["", ".cmd"];
 
-  // Сначала PATH: там лежит то, чем пользуется сам проект
-  for (const name of names) {
-    for (const entry of pathEntries) {
-      for (const suffix of suffixes) {
-        const candidate = join(entry, name + suffix);
-        if (!existsSync(candidate)) continue;
-        const described = describeTool(candidate);
-        if (described) return { ...described, tool: name, path: candidate };
-      }
+  // Сначала PATH: там pnpm в CI
+  for (const entry of pathEntries) {
+    for (const suffix of suffixes) {
+      const candidate = join(entry, `pnpm${suffix}`);
+      if (!existsSync(candidate)) continue;
+      const described = describeTool(candidate);
+      if (described) return { ...described, path: candidate };
     }
   }
 
-  // Затем каталоги рядом с Node: в этой сборке npm нет, а pnpm лежит
-  // отдельным файлом и в PATH не прописан. Имя определяем по пути,
-  // а не по вхождению подстроки: путь «.../pnpm/bin/pnpm.mjs» содержит
-  // «npm», из-за чего pnpm раньше опознавался как npm.
+  // Затем каталог рядом с Node: в этой сборке pnpm лежит отдельным файлом
+  // и в PATH не прописан.
   const nodeDir = dirname(process.execPath);
-  const localCandidates = [
-    { path: resolve(nodeDir, "..", "pnpm", "bin", "pnpm.mjs"), tool: "pnpm" },
-    { path: resolve(nodeDir, "..", "..", "pnpm", "bin", "pnpm.mjs"), tool: "pnpm" },
-    { path: resolve(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"), tool: "npm" },
-  ];
-  for (const candidate of localCandidates) {
-    if (!existsSync(candidate.path)) continue;
-    const described = describeTool(candidate.path);
-    if (described) return { ...described, tool: candidate.tool, path: candidate.path };
+  for (const candidate of [
+    resolve(nodeDir, "..", "pnpm", "bin", "pnpm.mjs"),
+    resolve(nodeDir, "..", "..", "pnpm", "bin", "pnpm.mjs"),
+  ]) {
+    if (!existsSync(candidate)) continue;
+    const described = describeTool(candidate);
+    if (described) return { ...described, path: candidate };
   }
 
   return null;
 }
 
-const packageTool = findTool(["npm", "pnpm"]);
+const packageTool = findPnpm();
 
 if (!packageTool) {
-  console.error(
-    "Не найден ни npm, ни pnpm. Установите Node с npm или добавьте pnpm в PATH.",
-  );
+  console.error("Не найден pnpm. Установите его: npm install -g pnpm");
   process.exit(1);
 }
 
-console.log(`Пакетный менеджер: ${packageTool.tool} (${packageTool.path})\n`);
+console.log(`Пакетный менеджер: pnpm (${packageTool.path})\n`);
 
 /** Запускает найденный пакетный менеджер. */
 function runTool(args, options = {}) {
@@ -190,25 +179,13 @@ mkdirSync(sandbox, { recursive: true });
 
 /** Собирает tarball пакета и возвращает путь.
  *
- * Имя файла задаём сами: и npm, и pnpm по умолчанию называют архив
+ * Имя архива задаём сами через --out. Без этого pnpm называет файл
  * по имени пакета, и для скоупа @resilient/rpc получается
- * resilient-rpc-0.1.0.tgz — разбирать этот вывод регуляркой ненадёжно.
+ * resilient-rpc-0.1.0.tgz — разбирать такой вывод регуляркой ненадёжно.
  */
 function pack(packageDir, outFile) {
   const target = join(sandbox, outFile);
-  const args =
-    packageTool.tool === "npm"
-      ? ["pack", "--pack-destination", sandbox, "--silent"]
-      : ["pack", "--out", target];
-  runTool(args, { cwd: packageDir });
-
-  // npm не умеет задавать имя архива, поэтому переименовываем после упаковки
-  if (packageTool.tool === "npm") {
-    const produced = readdirSync(sandbox).find((file) => file.endsWith(".tgz") && !file.startsWith("resilient-"));
-    if (produced) {
-      renameSync(join(sandbox, produced), target);
-    }
-  }
+  runTool(["pack", "--out", target], { cwd: packageDir });
   return target;
 }
 

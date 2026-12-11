@@ -24,56 +24,99 @@
 ## Шаг 1. Создать аккаунт npm и войти
 
 Если аккаунта нет — зарегистрируйтесь на [npmjs.com/signup](https://www.npmjs.com/signup).
-Затем в терминале:
+
+**Важно:** в этом окружении нет npm — он идёт в комплекте с обычным Node,
+а здесь урезанная сборка. Команда `npm login` не сработает: оболочка
+ответит «Имя "npm" не распознано». Используйте `pnpm` — у него есть
+та же команда входа.
+
+Скопируйте две строки целиком:
 
 ```powershell
 cd C:\Пенсия\resilient
-npm login
+& "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs" login
 ```
 
-Откроется браузер для подтверждения. Проверить вход:
+Дальше pnpm спросит:
+
+| Вопрос | Ответ |
+|---|---|
+| Username | ваш логин на npm |
+| Password | пароль (при вводе не отображается) |
+| Email | почта, указанная при регистрации |
+| Code | одноразовый код из письма или приложения-аутентификатора |
+
+Токен сохранится в `~/.npmrc`. Этот файл уже в `.gitignore`, в репозиторий
+он не попадёт.
+
+### Чтобы не вводить длинный путь каждый раз
+
+Добавьте короткий псевдоним на текущую сессию:
 
 ```powershell
-npm whoami
+function np { & "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs" @args }
+np whoami
 ```
 
-### Если браузер не открывается
-
-Войдите по токену. Создайте его на [npmjs.com/settings/tokens](https://www.npmjs.com/settings/tokens)
-типа **Automation** (он не истекает и не требует второго фактора при публикации),
-затем:
+Или сохраните его навсегда в профиль PowerShell:
 
 ```powershell
-npm config set //registry.npmjs.org/:_authToken ВАШ_ТОКЕН
-npm whoami
+Add-Content $PROFILE "`nfunction np { & 'C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe' 'C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs' @args }"
 ```
 
-Токен сохранится в `~/.npmrc`. Этот файл уже в `.gitignore`, так что
-в репозиторий он не попадёт.
+### Если браузерный вход не подходит
 
-В этом окружении npm не установлен: он идёт в комплекте с обычным Node,
-а здесь урезанная сборка. Используйте `pnpm` — команды те же:
+Создайте токен на [npmjs.com/settings/tokens](https://www.npmjs.com/settings/tokens)
+типа **Automation** — он не истекает и не требует второго фактора
+при публикации. Затем запишите его прямо в конфиг:
 
 ```powershell
-C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe `
-  C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs `
-  login
+$token = "npm_ВАШ_ТОКЕН"
+Set-Content "$env:USERPROFILE\.npmrc" "//registry.npmjs.org/:_authToken=$token"
 ```
+
+Проверка входа в обоих случаях:
+
+```powershell
+np whoami
+```
+
+Должно вернуть ваш логин на npm.
 
 ## Шаг 2. Опубликовать пакеты
 
-Порядок важен: `@resilient/chains` зависит от `@resilient/rpc`.
+Есть скрипт, который делает всё сам: проверяет вход, убеждается, что
+версии ещё свободны, собирает пакеты и публикует их в правильном порядке.
 
 ```powershell
 cd C:\Пенсия\resilient
-pnpm run build
+& "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" scripts\publish.mjs
+```
+
+Если что-то не так, он остановится на первом шаге и скажет, что делать.
+Посмотреть, что будет сделано, без реальной публикации:
+
+```powershell
+& "...\node.exe" scripts\publish.mjs --dry-run
+```
+
+### Вручную
+
+Если предпочитаете по шагам — порядок важен, `chains` зависит от `rpc`:
+
+```powershell
+cd C:\Пенсия\resilient
+np run build
 
 cd packages\rpc
-pnpm publish --access public --no-git-checks
+np publish --access public --no-git-checks
 
 cd ..\chains
-pnpm publish --access public --no-git-checks
+np publish --access public --no-git-checks
 ```
+
+`np` — псевдоним из шага 1. Если он не задан, подставьте полный путь
+к `node.exe` и `pnpm.mjs`.
 
 `--no-git-checks` нужен, если в рабочем каталоге есть незакоммиченные
 изменения: pnpm по умолчанию их не пропускает.
@@ -81,8 +124,8 @@ pnpm publish --access public --no-git-checks
 ## Шаг 3. Проверить
 
 ```powershell
-npm view @resilient/rpc version
-npm view @resilient/chains version
+np view @resilient/rpc version
+np view @resilient/chains version
 ```
 
 Страницы пакетов:
@@ -94,10 +137,24 @@ npm view @resilient/chains version
 
 ```powershell
 mkdir C:\temp\проверка; cd C:\temp\проверка
-npm init -y
-npm install @resilient/rpc @resilient/chains
+np init -y
+np add @resilient/rpc @resilient/chains
 node -e "const {ChainClient}=require('@resilient/chains'); console.log(typeof ChainClient)"
 ```
+
+## Шаг 4. Поставить тег версии
+
+После публикации отметьте выпуск в репозитории:
+
+```powershell
+cd C:\Пенсия\resilient
+& "C:\Пенсия\.tools\PortableGit\cmd\git.exe" tag -a v0.1.0 -m "Первый выпуск: транспорт и адаптеры блокчейнов"
+& "C:\Пенсия\.tools\PortableGit\cmd\git.exe" push origin v0.1.0
+```
+
+Затем создайте описание выпуска: **Releases → Draft a new release**,
+выберите тег `v0.1.0` и вставьте содержимое раздела `0.1.0` из
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Шаг 4. Стенд на GitHub Pages
 

@@ -12,9 +12,20 @@ const root = resolve(scriptDir, "..");
 const sandbox = join(root, ".pack-check");
 
 // pnpm в этом окружении лежит рядом с Node, но в CI он установлен
-// отдельным экшеном и доступен через PATH. Ищем по порядку:
-// сначала переменные окружения, затем PATH, затем соседние каталоги.
+// отдельным экшеном и доступен через PATH. Причём там это shell-скрипт,
+// а не JavaScript: запускать его через node нельзя — получится
+// «SyntaxError: missing ) after argument list». Поэтому определяем тип
+// файла и выбираем способ запуска.
 function findPnpm() {
+  /** Решает, как запускать найденный файл. */
+  const describe = (path) => {
+    const isJavaScript = /\.(mjs|cjs|js)$/i.test(path);
+    return {
+      command: isJavaScript ? process.execPath : path,
+      args: isJavaScript ? [path] : [],
+    };
+  };
+
   const candidates = [];
 
   // Явные подсказки из окружения
@@ -28,16 +39,16 @@ function findPnpm() {
   candidates.push(resolve(dirname(process.execPath), "..", "..", "pnpm", "bin", "pnpm.mjs"));
 
   for (const candidate of candidates) {
-    if (existsSync(candidate)) return { command: process.execPath, args: [candidate] };
+    if (existsSync(candidate)) return describe(candidate);
   }
 
-  // Поиск в PATH: там может лежать готовый исполняемый файл
+  // Поиск в PATH: там может лежать исполняемый файл или обёртка
   const pathEntries = (process.env.PATH ?? "").split(delimiter);
   for (const entry of pathEntries) {
     if (!entry) continue;
-    for (const name of ["pnpm.cmd", "pnpm.exe", "pnpm"]) {
+    for (const name of ["pnpm.cmd", "pnpm.exe", "pnpm.cjs", "pnpm.mjs", "pnpm"]) {
       const candidate = join(entry, name);
-      if (existsSync(candidate)) return { command: candidate, args: [] };
+      if (existsSync(candidate)) return describe(candidate);
     }
   }
 

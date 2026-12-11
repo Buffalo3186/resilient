@@ -16,6 +16,7 @@
     "typecheck": "node scripts/typecheck.mjs",
     "demo": "node scripts/demo-server.mjs",
     "record:fixtures": "node scripts/record-fixtures.mjs",
+    "find:empty-tron": "node scripts/find-empty-tron-account.mjs",
     "trim:fixtures": "node scripts/trim-fixtures.mjs",
     "verify:package": "node scripts/verify-package.mjs",
     "verify:live": "node scripts/verify-live.mjs",

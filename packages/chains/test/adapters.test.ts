@@ -8,6 +8,7 @@ import { ChainClient } from "../src/index.ts";
 import { describeSolanaError, evmAdapter, solanaAdapter, tronAdapter } from "../src/adapters.ts";
 import { sepolia, solanaDevnet, tronNile } from "../src/networks.ts";
 import { validateAddress } from "../src/address.ts";
+import { formatUnits } from "../src/units.ts";
 import { TransportError } from "@resilient/rpc";
 
 /**
@@ -221,10 +222,123 @@ test("Sepolia: мусор вместо метаданных даёт понят�
   );
 });
 
+test("Sepolia: история читается через Blockscout", async () => {
+  // История EVM приходит не по JSON-RPC, а отдельным HTTP API.
+  // Blockscout отдаёт дату строкой, статус словом `ok`, а сумму — строкой в wei.
+  const history = fixture<{ items: Array<Record<string, unknown>> }>("sepolia-history");
+  const { impl, calls } = stubFetch(() => history);
+  const client = fastClient(impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 6, client.transport);
+
+  assert.equal(items.length, 6, `записей: ${items.length}`);
+  const first = items[0]!;
+  assert.equal(first.chainId, "sepolia");
+  assert.equal(first.status, "confirmed");
+  assert.equal(first.symbol, "ETH");
+  assert.ok(first.hash.startsWith("0x"), "хеш транзакции");
+  assert.ok(first.explorer.includes("etherscan"), "ссылка на обозреватель");
+  assert.ok(first.timestamp && first.timestamp > 0, "дата разобрана из строки");
+
+  // Адрес получателя совпадает с нашим — это входящая операция,
+  // а контрагент берётся со стороны отправителя
+  assert.equal(first.direction, "in");
+  assert.equal(first.counter?.toLowerCase(), "0xd337699dc2dd84c72ff3131d7610098f7f95a044");
+  assert.notEqual(
+    first.counter?.toLowerCase(),
+    ADDRESSES.sepolia.toLowerCase(),
+    "контрагент не должен совпадать с нашим адресом",
+  );
+
+  // Запрос уходит на API истории, а не на RPC-узел
+  assert.ok(calls[0]!.url.includes("blockscout"), `адрес запроса: ${calls[0]!.url}`);
+  assert.ok(calls[0]!.url.includes(ADDRESSES.sepolia), "адрес в пути запроса");
+  assert.equal(calls[0]!.body, undefined, "история запрашивается методом GET");
+});
+
+test("Sepolia: исходящая операция берёт контрагентом получателя", async () => {
+  // Проверяем обратный случай: когда наш адрес в поле from, контрагентом
+  // должен стать to, а направление — исходящим.
+  const history = fixture<{ items: Array<Record<string, unknown>> }>("sepolia-history");
+  const outgoing = {
+    items: history.items.map((entry) => ({
+      ...entry,
+      from: { hash: ADDRESSES.sepolia },
+      to: { hash: "0x5d5d89Bd195b4652331A0507D284dC19c1D25224" },
+    })),
+  };
+  const client = fastClient(stubFetch(() => outgoing).impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 2, client.transport);
+
+  assert.equal(items[0]!.direction, "out");
+  assert.equal(items[0]!.counter?.toLowerCase(), "0x5d5d89bd195b4652331a0507d284dc19c1d25224");
+});
+
+test("Sepolia: история ограничивается запрошенным числом записей", async () => {
+  const history = fixture("sepolia-history");
+  const client = fastClient(stubFetch(() => history).impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 2, client.transport);
+
+  assert.equal(items.length, 2, "лимит должен соблюдаться");
+});
+
+test("Sepolia: суммы и комиссии переводятся из wei", async () => {
+  const history = fixture<{ items: Array<Record<string, unknown>> }>("sepolia-history");
+  const client = fastClient(stubFetch(() => history).impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 6, client.transport);
+
+  // В фикстуре первая запись: value = 1000000000000000 (0.001 ETH)
+  assert.equal(items[0]!.amount, "1000000000000000");
+  assert.equal(items[0]!.formatted, "0.001");
+  assert.ok(items[0]!.feeFormatted.length > 0, "комиссия переведена в ETH");
+
+  // Точность не теряется на больших значениях
+  for (const item of items) {
+    assert.equal(BigInt(item.amount).toString(), item.amount, "сумма должна быть целым числом");
+  }
+});
+
+test("Sepolia: операция с ошибкой помечается как неуспешная", async () => {
+  const history = fixture<{ items: Array<Record<string, unknown>> }>("sepolia-history");
+  const withError = {
+    items: history.items.map((entry, index) => (index === 0 ? { ...entry, status: "error" } : entry)),
+  };
+  const client = fastClient(stubFetch(() => withError).impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 6, client.transport);
+
+  assert.equal(items[0]!.status, "failed");
+  assert.equal(items[1]!.status, "confirmed");
+});
+
+test("Sepolia: пустой список транзакций не ломает разбор", async () => {
+  const client = fastClient(stubFetch(() => ({ items: [] })).impl);
+
+  const items = await evmAdapter.fetchHistory(sepolia, ADDRESSES.sepolia, 5, client.transport);
+
+  assert.deepEqual(items, []);
+});
+
+test("Sepolia: сеть без API истории возвращает пустой список", async () => {
+  // Если в конфигурации сети не указан адрес API истории, метод не должен
+  // ходить в сеть вовсе.
+  const withoutHistory = { ...sepolia, historyApi: undefined };
+  const { impl, calls } = stubFetch(() => ({ items: [] }));
+  const client = fastClient(impl);
+
+  const items = await evmAdapter.fetchHistory(withoutHistory, ADDRESSES.sepolia, 5, client.transport);
+
+  assert.deepEqual(items, []);
+  assert.equal(calls.length, 0, "запросов быть не должно");
+});
+
 /* ═══════════════════════════ Solana ═══════════════════════════ */
 
 test("Solana: портфель разбирается, порядок ответов не важен", async () => {
-  // Узел отвечает в произвольном порядке: id=1,4,3,5,2.
+  // Узел отвечает в произвольном порядке: например, id=1,4,3,5,2.
   // Разбор обязан сопоставлять ответы по id, а не по позиции.
   const responses = fixture<Array<{ id: number; result: unknown }>>("solana-portfolio");
   const client = fastClient(stubFetch(() => responses).impl);
@@ -237,13 +351,23 @@ test("Solana: портфель разбирается, порядок ответ
   assert.ok(native);
   assert.equal(native.symbol, "SOL");
   assert.equal(native.decimals, 9);
-  // Из фикстуры: баланс в лампортах
-  assert.equal(native.formatted, "5.93807054");
+
+  // Значение берём из фикстуры, а не вписываем руками: при обновлении
+  // ответов узла тест не должен падать из-за смены баланса.
+  const balanceEntry = responses.find((entry) => entry.id === 1);
+  const lamports = (balanceEntry?.result as { value?: number })?.value ?? 0;
+  assert.equal(native.raw, String(lamports), "баланс должен совпасть с ответом узла");
+  assert.equal(native.formatted, formatUnits(BigInt(lamports), 9));
 
   assert.ok(portfolio.fee, "комиссия должна быть");
   assert.equal(portfolio.fee.base, "5000", "базовая комиссия Solana");
-  assert.equal(portfolio.fee.blockhash, "8NEHPWk46wLYm4tPy8FbAFQPmG3NuRwncypvHEJyp96o");
-  assert.equal(portfolio.fee.epoch, 1231);
+
+  const blockhashEntry = responses.find((entry) => entry.id === 3);
+  const expectedBlockhash = (blockhashEntry?.result as { value?: { blockhash?: string } })?.value?.blockhash;
+  assert.equal(portfolio.fee.blockhash, expectedBlockhash);
+
+  const epochEntry = responses.find((entry) => entry.id === 4);
+  assert.equal(portfolio.fee.epoch, (epochEntry?.result as { epoch?: number })?.epoch);
 });
 
 test("Solana: SPL-токены фильтруются по белому списку", async () => {
@@ -314,11 +438,17 @@ function solanaHistoryFetch(options: {
 }
 
 test("Solana: история считает сумму за вычетом комиссии", async () => {
-  // В фикстуре реальная транзакция: preBalance 264378024, postBalance 258147339,
-  // комиссия 5000. Перевод = 264378024 - 258147339 - 5000.
+  // Сумма перевода = разница балансов минус комиссия. Если комиссию
+  // не вычесть, списание покажется больше реального перевода.
   const signatures = fixture("solana-signatures");
   const transaction = fixture("solana-transaction");
-  const address = "re4fkzHCKmrzK1JxBtLVMH5ngBAnVkd2jCdyQE6axY4";
+
+  // Берём адрес из самой транзакции: только для его участника
+  // разницу балансов можно посчитать.
+  const message = (transaction as { result: { transaction: { message: { accountKeys: Array<string | { pubkey: string }> } } } })
+    .result.transaction.message;
+  const keys = message.accountKeys.map((key) => (typeof key === "string" ? key : key.pubkey));
+  const address = keys[0]!;
 
   const { impl, calls } = solanaHistoryFetch({ signatures, transaction });
   const client = fastClient(impl);
@@ -333,14 +463,64 @@ test("Solana: история считает сумму за вычетом ко�
   assert.ok(first.explorer.includes("explorer.solana.com"));
   assert.ok(first.explorer.includes("devnet"), "ссылка должна вести в devnet");
 
-  // Адрес есть среди ключей аккаунтов: баланс уменьшился, значит это отправка
-  const expected = 264378024 - 258147339 - 5000;
-  assert.equal(first.direction, "out");
-  assert.equal(first.amount, String(expected), "комиссия вычтена из разницы балансов");
-  assert.equal(first.formatted, "0.006225685");
+  // Сверяем с ожидаемой арифметикой из фикстуры.
+  // У плательщика комиссии баланс уменьшился ровно на её величину,
+  // значит перевода с его стороны не было и сумма равна нулю.
+  const meta = (transaction as { result: { meta: { preBalances: number[]; postBalances: number[]; fee: number } } }).result.meta;
+  const index = keys.indexOf(address);
+  const delta = meta.preBalances[index]! - meta.postBalances[index]! - meta.fee;
+  assert.equal(delta, 0, "у плательщика разница равна комиссии");
+  assert.equal(first.formatted, "0", "перевода не было, только комиссия");
+  assert.equal(first.direction, "out", "баланс уменьшился — операция исходящая");
 
   // Первый запрос — список подписей, дальше по одному вызову на транзакцию
   assert.equal(calls.length, 4, `вызовов: ${calls.length}`);
+});
+
+test("Solana: комиссия не входит в сумму перевода", async () => {
+  // Синтетический случай с реальной арифметикой: у отправителя баланс
+  // уменьшился на сумму перевода плюс комиссию. Модуль обязан вернуть
+  // именно сумму перевода, а не списание целиком, иначе пользователь
+  // увидит в истории больше, чем отправил.
+  const signatures = fixture("solana-signatures");
+  const transaction = fixture<{
+    result: {
+      transaction: { message: { accountKeys: Array<string | { pubkey: string }> } };
+      meta: { preBalances: number[]; postBalances: number[]; fee: number };
+    };
+  }>("solana-transaction");
+
+  const keys = transaction.result.transaction.message.accountKeys.map((key) =>
+    typeof key === "string" ? key : key.pubkey,
+  );
+  const sender = keys[0]!;
+  const fee = 5000;
+  const transfer = 1500000;
+  const start = 100000000;
+
+  const withTransfer = {
+    result: {
+      ...transaction.result,
+      meta: {
+        ...transaction.result.meta,
+        fee,
+        preBalances: transaction.result.meta.preBalances.map((value, index) =>
+          index === 0 ? start : value,
+        ),
+        postBalances: transaction.result.meta.postBalances.map((value, index) =>
+          index === 0 ? start - transfer - fee : value,
+        ),
+      },
+    },
+  };
+
+  const client = fastClient(solanaHistoryFetch({ signatures, transaction: withTransfer }).impl);
+  const items = await solanaAdapter.fetchHistory(solanaDevnet, sender, 1, client.transport);
+
+  assert.equal(items[0]!.direction, "out");
+  assert.equal(items[0]!.amount, String(transfer), "комиссия не должна входить в сумму");
+  assert.equal(items[0]!.formatted, formatUnits(BigInt(transfer), 9));
+  assert.equal(items[0]!.fee, String(fee), "комиссия показывается отдельно");
 });
 
 test("Solana: чужой адрес в истории даёт нулевую сумму", async () => {
@@ -540,6 +720,32 @@ test("TRON: адрес контрагента восстанавливается
     const check = validateAddress("tron", item.counter);
     assert.equal(check.ok, true, `контрагент ${item.counter}: ${check.reason}`);
   }
+});
+
+test("TRON: неактивированный аккаунт даёт нулевой баланс, а не ошибку", async () => {
+  // Аккаунт, которого нет в сети, приходит пустым объектом. Это не сбой:
+  // баланс равен нулю, а признак активации — false. Интерфейс должен
+  // показать ноль и предложить пополнить, а не рисовать ошибку.
+  const data = fixture<{ address: string; response: Record<string, unknown> }>("tron-unactivated");
+  const usdt = fixture("tron-usdt");
+
+  const client = fastClient(
+    stubFetch((url) => (url.includes("triggerconstantcontract") ? usdt : data.response)).impl,
+  );
+
+  const portfolio = await client.portfolio(tronNile, data.address);
+
+  const native = portfolio.assets.find((asset) => asset.isNative);
+  assert.ok(native, "нативный актив должен присутствовать");
+  assert.equal(native.formatted, "0", "баланс неактивированного аккаунта равен нулю");
+  assert.equal(native.activated, false, "признак активации должен быть false");
+
+  // Нативный баланс всё равно успешен — в failures его быть не должно
+  assert.equal(
+    portfolio.failures.some((failure) => /TRX/.test(failure.what)),
+    false,
+    "неактивированный аккаунт — не ошибка",
+  );
 });
 
 test("TRON: отклонённая транзакция помечается ошибкой", async () => {

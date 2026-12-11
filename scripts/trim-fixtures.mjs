@@ -6,7 +6,7 @@
 //
 // Запуск: node scripts/trim-fixtures.mjs
 
-import { readFileSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +16,13 @@ const fixturesDir = resolve(scriptDir, "..", "packages", "chains", "test", "fixt
 /** Оставляет первые N элементов массива, сохраняя структуру ответа. */
 function trimArray(file, key, keep) {
   const path = join(fixturesDir, file);
+
+  // Фикстура могла быть переименована или удалена — это не ошибка
+  if (!existsSync(path)) {
+    console.log(`  ${file}: файла нет, пропускаем`);
+    return;
+  }
+
   const before = statSync(path).size;
   const data = JSON.parse(readFileSync(path, "utf8"));
 
@@ -25,6 +32,11 @@ function trimArray(file, key, keep) {
   }
 
   const original = data[key].length;
+  if (original <= keep) {
+    console.log(`  ${file}: уже ${original} записей, обрезать не нужно`);
+    return;
+  }
+
   data[key] = data[key].slice(0, keep);
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 
@@ -36,6 +48,7 @@ function trimArray(file, key, keep) {
 }
 
 console.log("Обрезаем фикстуры:\n");
+// Blockscout отдаёт всю историю адреса: для проверки разбора хватает
+// нескольких записей, а 500 КБ в репозитории ни к чему.
 trimArray("sepolia-history.json", "items", 6);
-trimArray("solana-empty-account.json", "result", 1);
 console.log("\n✓ Готово");

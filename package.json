@@ -15,6 +15,7 @@
     "test": "node scripts/run-tests.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "demo": "node scripts/demo-server.mjs",
+    "npm:token": "node scripts/setup-npm-token.mjs",
     "publish:packages": "node scripts/publish.mjs",
     "publish:check": "node scripts/publish.mjs --dry-run",
     "check:repo": "node scripts/check-repo.mjs",

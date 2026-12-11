@@ -1,0 +1,90 @@
+name: Проверка
+
+# Полная проверка проекта: типы, сборка, тесты, упаковка.
+# Живые сети сюда не входят — они требуют интернета и падают
+# при недоступности публичных узлов, а CI должен быть детерминированным.
+# Для живых сетей есть отдельная команда: pnpm run verify:live
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Типы, сборка, тесты, упаковка
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Проверяем на трёх системах: Windows ловит проблемы с путями,
+        # Linux и macOS — с регистром имён файлов и правами доступа.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Установить pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Установить Node ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Установить зависимости
+        run: pnpm install --frozen-lockfile
+
+      - name: Проверить типы
+        run: pnpm run typecheck
+
+      - name: Собрать пакеты
+        run: pnpm run build
+
+      - name: Запустить тесты
+        run: pnpm test
+
+      - name: Проверить собранный пакет
+        run: pnpm run verify:package
+
+      - name: Проверить упаковку и установку
+        run: pnpm run verify:publish
+
+  live:
+    name: Живые тестнеты
+    runs-on: ubuntu-latest
+    # Отдельная задача: ходит в интернет, поэтому не блокирует основную
+    # проверку и запускается только на main или вручную.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Установить pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Установить Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Установить зависимости
+        run: pnpm install --frozen-lockfile
+
+      - name: Собрать пакеты
+        run: pnpm run build
+
+      - name: Прочитать данные из трёх тестнетов
+        run: pnpm run verify:live

@@ -1,0 +1,24 @@
+# Зависимости
+node_modules/
+
+# Артефакты сборки: пересобираются командой pnpm run build
+dist/
+demo/vendor/resilient.js
+
+# Проверка упаковки создаёт временный каталог
+.pack-check/
+
+# Служебные файлы TypeScript, создаваемые сборкой
+*.tsbuildinfo
+.tsconfig.build.*.json
+
+# Редакторы и системы
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
+npm-debug.log*
+pnpm-debug.log*

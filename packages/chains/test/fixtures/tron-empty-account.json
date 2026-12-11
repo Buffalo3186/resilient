@@ -1,0 +1,67 @@
+{
+  "address": "TWggRBGSVxeFwvVyq9EM6qMeuGEjsY1rQf",
+  "balance": 997238000,
+  "create_time": 1796939943000,
+  "latest_opration_time": 1796940027000,
+  "net_window_size": 28800000,
+  "net_window_optimized": true,
+  "account_resource": {
+    "energy_window_size": 28800000,
+    "energy_window_optimized": true
+  },
+  "owner_permission": {
+    "permission_name": "owner",
+    "threshold": 1,
+    "keys": [
+      {
+        "address": "TWggRBGSVxeFwvVyq9EM6qMeuGEjsY1rQf",
+        "weight": 1
+      }
+    ]
+  },
+  "active_permission": [
+    {
+      "type": "Active",
+      "id": 2,
+      "permission_name": "active",
+      "threshold": 1,
+      "operations": "7fff1fc0033efb0f000000000000000000000000000000000000000000000000",
+      "keys": [
+        {
+          "address": "TWggRBGSVxeFwvVyq9EM6qMeuGEjsY1rQf",
+          "weight": 1
+        }
+      ]
+    }
+  ],
+  "frozenV2": [
+    {},
+    {
+      "type": "ENERGY"
+    },
+    {
+      "type": "TRON_POWER"
+    }
+  ],
+  "assetV2": [
+    {
+      "key": "1007488",
+      "value": 88888888
+    },
+    {
+      "key": "1007445",
+      "value": 1000000
+    }
+  ],
+  "free_asset_net_usageV2": [
+    {
+      "key": "1007488",
+      "value": 0
+    },
+    {
+      "key": "1007445",
+      "value": 0
+    }
+  ],
+  "asset_optimized": true
+}

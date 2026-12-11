@@ -1,0 +1,29 @@
+{
+  "name": "resilient",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Библиотеки для надёжной работы с внешними API: транспорт и адаптеры блокчейнов",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build-all.mjs",
+    "build:browser": "node scripts/build-browser.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "demo": "node scripts/demo-server.mjs",
+    "record:fixtures": "node scripts/record-fixtures.mjs",
+    "trim:fixtures": "node scripts/trim-fixtures.mjs",
+    "verify:package": "node scripts/verify-package.mjs",
+    "verify:live": "node scripts/verify-live.mjs",
+    "verify:publish": "node scripts/verify-publish.mjs",
+    "verify": "node scripts/verify-all.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2"
+  }
+}

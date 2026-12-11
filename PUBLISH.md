@@ -1,122 +1,166 @@
-# Публикация на GitHub
+# Публикация
 
-Всё готово к загрузке: репозиторий инициализирован, два коммита сделаны,
-ветка `main`, remote настроен на `https://github.com/Buffalo3186/resilient.git`.
-Осталась одна вещь, которую могу сделать только вы — **войти в GitHub**:
-токена в системе нет, а интерактивный вход требует вашего браузера.
+Состояние на 12 декабря 2026: **репозиторий опубликован, CI зелёный,
+пакеты готовы к публикации**. Осталась одна вещь, которую могу сделать
+только вы — войти в npm: токена в системе нет, а `npm login` требует
+браузера.
 
-## Шаг 1. Создать репозиторий на GitHub
+- Репозиторий: https://github.com/Buffalo3186/resilient
+- CI: https://github.com/Buffalo3186/resilient/actions
 
-Откройте [github.com/new](https://github.com/new) и заполните:
+## Что уже сделано
 
-| Поле | Значение |
+| Шаг | Состояние |
 |---|---|
-| Repository name | `resilient` |
-| Description | Транспорт с повторами и адаптеры блокчейнов |
-| Видимость | **Public** — иначе `npm publish` не свяжет пакеты с репозиторием |
-| Initialize this repository | **ничего не отмечать** |
+| PortableGit и GitHub CLI установлены | ✓ `C:\Пенсия\.tools` |
+| Репозиторий инициализирован, ветка `main` | ✓ |
+| 12 коммитов от `Buffalo3186` | ✓ |
+| Адрес в `package.json` совпадает с remote | ✓ |
+| Репозиторий создан и код загружен | ✓ https://github.com/Buffalo3186/resilient |
+| CI на трёх системах и двух версиях Node | ✓ все 7 задач зелёные |
+| `publishConfig: access public` | ✓ в обоих пакетах |
+| Имена `@resilient/rpc` и `@resilient/chains` | ✓ свободны на npm |
 
-Пункт «Initialize this repository» важен: если добавить README или `.gitignore`,
-на GitHub появится коммит, которого нет локально, и первый `push` будет отклонён.
+## Шаг 1. Создать аккаунт npm и войти
 
-## Шаг 2. Войти в GitHub
-
-Откройте терминал в каталоге `C:\Пенсия\resilient` и выполните:
-
-```powershell
-C:\Пенсия\.tools\gh\bin\gh.exe auth login
-```
-
-Что выбрать в диалоге:
-
-| Вопрос | Ответ |
-|---|---|
-| What account do you want to log into? | **GitHub.com** |
-| Preferred protocol for Git operations? | **HTTPS** |
-| Authenticate Git with your GitHub credentials? | **Yes** |
-| How would you like to authenticate? | **Login with a web browser** |
-
-CLI покажет одноразовый код вида `XXXX-XXXX` — скопируйте его, нажмите Enter,
-введите код в открывшемся браузере. После подтверждения доступ вернётся
-в терминал.
-
-Альтернатива без браузера — вход по токену. Создайте его на
-[github.com/settings/tokens](https://github.com/settings/tokens) с правом `repo`
-и выполните:
-
-```powershell
-C:\Пенсия\.tools\gh\bin\gh.exe auth login --with-token
-```
-
-Токен вводится в стандартный ввод, поэтому удобнее так:
-
-```powershell
-"github_pat_ВАШ_ТОКЕН" | C:\Пенсия\.tools\gh\bin\gh.exe auth login --with-token
-```
-
-## Шаг 3. Загрузить репозиторий
+Если аккаунта нет — зарегистрируйтесь на [npmjs.com/signup](https://www.npmjs.com/signup).
+Затем в терминале:
 
 ```powershell
 cd C:\Пенсия\resilient
-C:\Пенсия\.tools\gh\bin\gh.exe auth setup-git
-C:\Пенсия\.tools\PortableGit\cmd\git.exe push -u origin main
+npm login
 ```
 
-Или всё сразу одной командой — она создаст репозиторий и загрузит код:
+Откроется браузер для подтверждения. Проверить вход:
+
+```powershell
+npm whoami
+```
+
+### Если браузер не открывается
+
+Войдите по токену. Создайте его на [npmjs.com/settings/tokens](https://www.npmjs.com/settings/tokens)
+типа **Automation** (он не истекает и не требует второго фактора при публикации),
+затем:
+
+```powershell
+npm config set //registry.npmjs.org/:_authToken ВАШ_ТОКЕН
+npm whoami
+```
+
+Токен сохранится в `~/.npmrc`. Этот файл уже в `.gitignore`, так что
+в репозиторий он не попадёт.
+
+В этом окружении npm не установлен: он идёт в комплекте с обычным Node,
+а здесь урезанная сборка. Используйте `pnpm` — команды те же:
+
+```powershell
+C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe `
+  C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs `
+  login
+```
+
+## Шаг 2. Опубликовать пакеты
+
+Порядок важен: `@resilient/chains` зависит от `@resilient/rpc`.
 
 ```powershell
 cd C:\Пенсия\resilient
-C:\Пенсия\.tools\gh\bin\gh.exe repo create resilient --public --source=. --push
+pnpm run build
+
+cd packages\rpc
+pnpm publish --access public --no-git-checks
+
+cd ..\chains
+pnpm publish --access public --no-git-checks
 ```
 
-## Шаг 4. Проверить
+`--no-git-checks` нужен, если в рабочем каталоге есть незакоммиченные
+изменения: pnpm по умолчанию их не пропускает.
+
+## Шаг 3. Проверить
 
 ```powershell
-C:\Пенсия\.tools\gh\bin\gh.exe repo view Buffalo3186/resilient --web
+npm view @resilient/rpc version
+npm view @resilient/chains version
 ```
 
-## Дальше
+Страницы пакетов:
 
-- **GitHub Pages со стендом.** В настройках репозитория: Settings → Pages →
-  Source: **GitHub Actions**, затем добавить workflow с `actions/upload-pages-artifact`
-  и `actions/deploy-pages`, указав каталог `demo`. Ещё понадобится пересобрать
-  `demo/vendor/resilient.js` в CI: он в `.gitignore`, потому что генерируется.
+- https://www.npmjs.com/package/@resilient/rpc
+- https://www.npmjs.com/package/@resilient/chains
 
-- **Публикация пакетов.** После появления репозитория:
-
-  ```powershell
-  cd packages\rpc    ; npm publish
-  cd ..\chains       ; npm publish
-  ```
-
-  Порядок важен: `chains` зависит от `rpc`. `publishConfig` уже проставлен,
-  scope-пакеты уйдут как публичные.
-
-## Что уже проверено
-
-| Проверка | Результат |
-|---|---|
-| Тесты | 134 (46 в `rpc`, 88 в `chains`) |
-| Полный конвейер | `pnpm run verify` — 5 этапов, все зелёные |
-| Живые тестнеты | 23 из 23, три сети за 4 запроса |
-| Упаковка | архивы собираются, ставятся в чистый проект, типы видны |
-| Метаданные | `publishConfig`, `repository`, `author`, `bugs`, `LICENSE` |
-| Автор коммитов | `Buffalo3186` — совпадает с реальным аккаунтом |
-
-## Если `push` отклонён
-
-**`failed to push some refs`** — на GitHub есть коммит, которого нет локально.
-Значит, репозиторий создан с README. Удалите его на GitHub или выполните:
+Проверьте установку в чистом каталоге:
 
 ```powershell
-C:\Пенсия\.tools\PortableGit\cmd\git.exe pull --rebase origin main
-C:\Пенсия\.tools\PortableGit\cmd\git.exe push -u origin main
+mkdir C:\temp\проверка; cd C:\temp\проверка
+npm init -y
+npm install @resilient/rpc @resilient/chains
+node -e "const {ChainClient}=require('@resilient/chains'); console.log(typeof ChainClient)"
 ```
 
-**`could not lock config file`** — глобальный `~/.gitconfig` защищён.
-Это не мешает работе: все нужные настройки лежат в `.git/config` самого
-репозитория. Если понадобится править глобальные, запустите терминал
-от имени администратора.
+## Шаг 4. Стенд на GitHub Pages
 
-**`Permission denied` при обращении к временному каталогу** — git пишет
-служебные файлы в `%TEMP%`. Проверьте, что каталог доступен на запись.
+Стенд статический, но `demo/vendor/resilient.js` в `.gitignore` — он
+генерируется сборкой. Поэтому нужен workflow, который соберёт его в CI.
+
+Создайте `.github/workflows/pages.yml`:
+
+```yaml
+name: Стенд
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run build:browser
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo
+      - id: deploy
+        uses: actions/deploy-pages@v4
+```
+
+Затем в настройках репозитория: **Settings → Pages → Source: GitHub Actions**.
+
+Стенд будет доступен по адресу `https://Buffalo3186.github.io/resilient/`.
+
+## Возможные сложности
+
+**`ERR_PNPM_BAD_PM_VERSION`** — версия pnpm указана дважды. Она должна
+быть только в `package.json` в поле `packageManager`; в workflow
+параметр `version` указывать не нужно.
+
+**`EINVAL` при запуске pnpm на Windows** — Node не позволяет запускать
+`.cmd` без shell. Скрипт `verify-publish.mjs` это обходит: находит
+настоящий JS-файл pnpm и запускает через node.
+
+**`could not lock config file ~/.gitconfig`** — глобальный конфиг защищён
+правами. Это не мешает работе: настройки лежат в `.git/config` самого
+репозитория. Для правки глобальных нужен терминал от администратора.
+
+**Токен попал в файл внутри репозитория** — уже случалось при настройке.
+Файлы учётных данных лежат в `C:\Пенсия\.tools` (вне репозитория),
+а `.gitignore` содержит шаблоны `*credentials*`, `.npmrc`, `*.key`, `*.pem`.

@@ -14,7 +14,7 @@
 ## Быстрый старт
 
 ```bash
-git clone <репозиторий>
+git clone https://github.com/Buffalo3186/resilient.git
 cd resilient
 pnpm install
 pnpm run build

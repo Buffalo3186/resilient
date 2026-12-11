@@ -22,3 +22,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Скрипты PowerShell не используем: политика запуска на машине отключена
+*.ps1

@@ -3,7 +3,17 @@
 // Ловит ошибки в "files", "exports" и путях к типам, которые сборка не видит.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,71 +21,152 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, "..");
 const sandbox = join(root, ".pack-check");
 
-// pnpm в этом окружении лежит рядом с Node, но в CI он установлен
-// отдельным экшеном и доступен через PATH. Причём там это shell-скрипт,
-// а не JavaScript: запускать его через node нельзя — получится
-// «SyntaxError: missing ) after argument list». Поэтому определяем тип
-// файла и выбираем способ запуска.
-function findPnpm() {
-  /** Решает, как запускать найденный файл. */
-  const describe = (path) => {
-    const isJavaScript = /\.(mjs|cjs|js)$/i.test(path);
-    return {
-      command: isJavaScript ? process.execPath : path,
-      args: isJavaScript ? [path] : [],
-    };
-  };
-
-  const candidates = [];
-
-  // Явные подсказки из окружения
-  if (process.env.PNPM_HOME) {
-    candidates.push(join(process.env.PNPM_HOME, "pnpm"));
-    candidates.push(join(process.env.PNPM_HOME, "pnpm.cjs"));
+// Для упаковки и установки нужен пакетный менеджер. Выбираем первый
+// доступный: npm идёт в комплекте с Node, поэтому в CI он есть всегда;
+// pnpm используется, если npm недоступен (например, в урезанной сборке).
+//
+// Важная деталь: в PATH инструменты лежат по-разному. На Linux это
+// shell-скрипт без расширения, на Windows — .cmd. Скрипт без расширения
+// нельзя запустить напрямую через CreateProcess (будет ENOENT), поэтому
+// для каждого найденного файла определяется способ запуска.
+function describeTool(path) {
+  if (/\.(mjs|cjs|js)$/i.test(path)) {
+    // JavaScript-файл: запускаем через node
+    return { command: process.execPath, args: [path] };
   }
-
-  // Рядом с Node: <node>/bin/node.exe -> <...>/pnpm/bin/pnpm.mjs
-  candidates.push(resolve(dirname(process.execPath), "..", "pnpm", "bin", "pnpm.mjs"));
-  candidates.push(resolve(dirname(process.execPath), "..", "..", "pnpm", "bin", "pnpm.mjs"));
-
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return describe(candidate);
+  if (/\.(cmd|exe|bat)$/i.test(path)) {
+    // Исполняемая обёртка Windows: запускаем напрямую
+    return { command: path, args: [] };
   }
+  // Файл без расширения. На Linux это рабочий shell-скрипт, на Windows —
+  // обёртка для bash, которую система не исполнит. Различаем по платформе.
+  if (process.platform === "win32") {
+    return null; // на Windows такой файл бесполезен
+  }
+  return { command: path, args: [] };
+}
 
-  // Поиск в PATH: там может лежать исполняемый файл или обёртка
-  const pathEntries = (process.env.PATH ?? "").split(delimiter);
-  for (const entry of pathEntries) {
-    if (!entry) continue;
-    for (const name of ["pnpm.cmd", "pnpm.exe", "pnpm.cjs", "pnpm.mjs", "pnpm"]) {
-      const candidate = join(entry, name);
-      if (existsSync(candidate)) return describe(candidate);
+/** Ищет инструмент в PATH и рядом с Node. */
+function findTool(names) {
+  const pathEntries = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  const suffixes = process.platform === "win32" ? [".cmd", ".exe", ""] : ["", ".cmd"];
+
+  // Сначала PATH: там лежит то, чем пользуется сам проект
+  for (const name of names) {
+    for (const entry of pathEntries) {
+      for (const suffix of suffixes) {
+        const candidate = join(entry, name + suffix);
+        if (!existsSync(candidate)) continue;
+        const described = describeTool(candidate);
+        if (described) return { ...described, tool: name, path: candidate };
+      }
     }
+  }
+
+  // Затем каталоги рядом с Node: в этой сборке npm нет, а pnpm лежит
+  // отдельным файлом и в PATH не прописан. Имя определяем по пути,
+  // а не по вхождению подстроки: путь «.../pnpm/bin/pnpm.mjs» содержит
+  // «npm», из-за чего pnpm раньше опознавался как npm.
+  const nodeDir = dirname(process.execPath);
+  const localCandidates = [
+    { path: resolve(nodeDir, "..", "pnpm", "bin", "pnpm.mjs"), tool: "pnpm" },
+    { path: resolve(nodeDir, "..", "..", "pnpm", "bin", "pnpm.mjs"), tool: "pnpm" },
+    { path: resolve(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"), tool: "npm" },
+  ];
+  for (const candidate of localCandidates) {
+    if (!existsSync(candidate.path)) continue;
+    const described = describeTool(candidate.path);
+    if (described) return { ...described, tool: candidate.tool, path: candidate.path };
   }
 
   return null;
 }
 
-const pnpm = findPnpm();
-if (!pnpm) {
-  console.error("Не найден pnpm. Установите его или выполните проверку вручную.");
+const packageTool = findTool(["npm", "pnpm"]);
+
+if (!packageTool) {
+  console.error(
+    "Не найден ни npm, ни pnpm. Установите Node с npm или добавьте pnpm в PATH.",
+  );
   process.exit(1);
 }
 
-/** Запускает pnpm с нужными аргументами. */
-function runPnpm(args, options = {}) {
-  return execFileSync(pnpm.command, [...pnpm.args, ...args], { encoding: "utf8", ...options });
+console.log(`Пакетный менеджер: ${packageTool.tool} (${packageTool.path})\n`);
+
+/** Запускает найденный пакетный менеджер. */
+function runTool(args, options = {}) {
+  return execFileSync(packageTool.command, [...packageTool.args, ...args], {
+    encoding: "utf8",
+    ...options,
+  });
 }
 
 let passed = 0;
 let failed = 0;
 
-/** Читает список файлов из tarball. Пути приходят с префиксом "package/". */
+/**
+ * Читает список файлов из tarball.
+ *
+ * Разбираем архив сами, а не через внешний tar: он не понимает пути
+ * с кириллицей (в этом проекте каталог называется «Пенсия») и падает
+ * с «Failed to open archive». Формат tar простой: заголовок 512 байт,
+ * затем данные с выравниванием до 512.
+ */
 function tarballFiles(tarball) {
-  return execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" })
-    .trim()
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const raw = readFileSync(tarball);
+  const data = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
+  const files = [];
+
+  for (let offset = 0; offset + 512 <= data.length; ) {
+    const header = data.subarray(offset, offset + 512);
+
+    // Пустое имя означает конец архива
+    const name = readCString(header, 0, 100);
+    if (!name) break;
+
+    const sizeField = readCString(header, 124, 12).trim();
+    const size = sizeField ? Number.parseInt(sizeField, 8) : 0;
+
+    // Префикс используется для длинных путей
+    const prefix = readCString(header, 345, 155);
+    const full = prefix ? `${prefix}/${name}` : name;
+    files.push(full.replace(/^\.\//, ""));
+
+    // Данные выравниваются до 512 байт
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+
+  return files;
+}
+
+/** Читает строку до нулевого байта. */
+function readCString(buffer, start, length) {
+  const slice = buffer.subarray(start, start + length);
+  const end = slice.indexOf(0);
+  return slice.subarray(0, end === -1 ? slice.length : end).toString("utf8").trim();
+}
+
+/** Извлекает файл из tarball по имени. */
+function tarballFile(tarball, wanted) {
+  const raw = readFileSync(tarball);
+  const data = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
+
+  for (let offset = 0; offset + 512 <= data.length; ) {
+    const header = data.subarray(offset, offset + 512);
+    const name = readCString(header, 0, 100);
+    if (!name) break;
+
+    const sizeField = readCString(header, 124, 12).trim();
+    const size = sizeField ? Number.parseInt(sizeField, 8) : 0;
+    const prefix = readCString(header, 345, 155);
+    const full = (prefix ? `${prefix}/${name}` : name).replace(/^\.\//, "");
+
+    if (full === wanted) {
+      return data.subarray(offset + 512, offset + 512 + size).toString("utf8");
+    }
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  return null;
 }
 
 /** Есть ли в архиве файл с таким суффиксом пути. */
@@ -99,13 +190,25 @@ mkdirSync(sandbox, { recursive: true });
 
 /** Собирает tarball пакета и возвращает путь.
  *
- * Имя файла задаём сами через --out: pnpm pack по умолчанию называет
- * архив по имени пакета, и для скоупа @resilient/rpc получается
+ * Имя файла задаём сами: и npm, и pnpm по умолчанию называют архив
+ * по имени пакета, и для скоупа @resilient/rpc получается
  * resilient-rpc-0.1.0.tgz — разбирать этот вывод регуляркой ненадёжно.
  */
 function pack(packageDir, outFile) {
   const target = join(sandbox, outFile);
-  runPnpm(["pack", "--out", target], { cwd: packageDir });
+  const args =
+    packageTool.tool === "npm"
+      ? ["pack", "--pack-destination", sandbox, "--silent"]
+      : ["pack", "--out", target];
+  runTool(args, { cwd: packageDir });
+
+  // npm не умеет задавать имя архива, поэтому переименовываем после упаковки
+  if (packageTool.tool === "npm") {
+    const produced = readdirSync(sandbox).find((file) => file.endsWith(".tgz") && !file.startsWith("resilient-"));
+    if (produced) {
+      renameSync(join(sandbox, produced), target);
+    }
+  }
   return target;
 }
 
@@ -117,9 +220,7 @@ const rpcTarball = pack(rpcDir, "resilient-rpc.tgz");
 check("tarball собран", existsSync(rpcTarball), rpcTarball.split(/[\\/]/).pop());
 
 const rpcFiles = tarballFiles(rpcTarball);
-const rpcManifest = JSON.parse(
-  execFileSync("tar", ["-xzOf", rpcTarball, "package/package.json"], { encoding: "utf8" }),
-);
+const rpcManifest = JSON.parse(tarballFile(rpcTarball, "package/package.json"));
 
 check("включены типы ESM", hasFile(rpcFiles, "dist/index.d.ts"));
 check("включены типы CJS", hasFile(rpcFiles, "dist/index.d.cts"));
@@ -155,9 +256,7 @@ check("включён CJS-бандл", hasFile(chainsFiles, "dist/index.cjs"));
 check("исходники не попали", !chainsFiles.some((f) => f.includes("/src/")));
 
 // Зависимость между пакетами должна указывать на версию, а не на workspace
-const chainsManifest = JSON.parse(
-  execFileSync("tar", ["-xzOf", chainsTarball, "package/package.json"], { encoding: "utf8" }),
-);
+const chainsManifest = JSON.parse(tarballFile(chainsTarball, "package/package.json"));
 check(
   "workspace-зависимость заменена версией",
   /^\^\d+\.\d+\.\d+$/.test(chainsManifest.dependencies?.["@resilient/rpc"] ?? ""),
@@ -172,6 +271,12 @@ mkdirSync(consumer, { recursive: true });
 // @resilient/chains зависит от @resilient/rpc по версии, которой в реестре
 // ещё нет. Установка должна взять локальный архив — так же поступит
 // заказчик, если ставит библиотеку из файла.
+//
+// Подмена зависимости делается по-разному: npm читает поле overrides
+// в package.json, pnpm 11 — секцию overrides в pnpm-workspace.yaml.
+// Заполняем оба места, чтобы проверка работала с любым менеджером.
+const toPosix = (value) => value.replace(/\\/g, "/");
+
 writeFileSync(
   join(consumer, "package.json"),
   JSON.stringify(
@@ -184,22 +289,22 @@ writeFileSync(
         "@resilient/rpc": `file:${rpcTarball}`,
         "@resilient/chains": `file:${chainsTarball}`,
       },
+      overrides: {
+        "@resilient/rpc": `file:${rpcTarball}`,
+      },
     },
     null,
     2,
   ),
 );
 
-// Начиная с pnpm 11 настройки читаются только из pnpm-workspace.yaml:
-// поле "pnpm" в package.json игнорируется.
 // Пути в YAML пишем с прямыми слэшами — обратный слэш там управляющий символ.
-const toPosix = (value) => value.replace(/\\/g, "/");
 writeFileSync(
   join(consumer, "pnpm-workspace.yaml"),
   `packages: []\noverrides:\n  "@resilient/rpc": "file:${toPosix(rpcTarball)}"\n`,
 );
 
-runPnpm(["install", "--ignore-scripts"], { cwd: consumer, stdio: "inherit" });
+runTool(["install", "--ignore-scripts"], { cwd: consumer, stdio: "inherit" });
 check("пакеты установились", existsSync(join(consumer, "node_modules", "@resilient", "rpc")));
 check("связь между пакетами работает", existsSync(join(consumer, "node_modules", "@resilient", "chains")));
 

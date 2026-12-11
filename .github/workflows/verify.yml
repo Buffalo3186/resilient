@@ -23,16 +23,19 @@ jobs:
         # Проверяем на трёх системах: Windows ловит проблемы с путями,
         # Linux и macOS — с регистром имён файлов и правами доступа.
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [20, 22]
+        # Node 20 не берём: GitHub снял его с поддержки, экшены всё равно
+        # запускаются на 24 и печатают предупреждение.
+        node: [22, 24]
 
     steps:
       - name: Получить код
         uses: actions/checkout@v4
 
+      # Версию pnpm здесь НЕ указываем: она задана в package.json
+      # в поле packageManager. Две версии одновременно — ошибка
+      # ERR_PNPM_BAD_PM_VERSION, из-за которой падала установка.
       - name: Установить pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11
 
       - name: Установить Node ${{ matrix.node }}
         uses: actions/setup-node@v4
@@ -71,8 +74,6 @@ jobs:
 
       - name: Установить pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11
 
       - name: Установить Node
         uses: actions/setup-node@v4

@@ -4,35 +4,55 @@
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, "..");
 const sandbox = join(root, ".pack-check");
 
-// В комплекте есть только pnpm — используем его вместо npm.
-// Ищем pnpm относительно Node: <node>/bin/node.exe -> <...>/pnpm/bin/pnpm.mjs
+// pnpm в этом окружении лежит рядом с Node, но в CI он установлен
+// отдельным экшеном и доступен через PATH. Ищем по порядку:
+// сначала переменные окружения, затем PATH, затем соседние каталоги.
 function findPnpm() {
-  const candidates = [
-    resolve(dirname(process.execPath), "..", "pnpm", "bin", "pnpm.mjs"),
-    resolve(dirname(process.execPath), "..", "..", "pnpm", "bin", "pnpm.mjs"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
+  const candidates = [];
+
+  // Явные подсказки из окружения
+  if (process.env.PNPM_HOME) {
+    candidates.push(join(process.env.PNPM_HOME, "pnpm"));
+    candidates.push(join(process.env.PNPM_HOME, "pnpm.cjs"));
   }
+
+  // Рядом с Node: <node>/bin/node.exe -> <...>/pnpm/bin/pnpm.mjs
+  candidates.push(resolve(dirname(process.execPath), "..", "pnpm", "bin", "pnpm.mjs"));
+  candidates.push(resolve(dirname(process.execPath), "..", "..", "pnpm", "bin", "pnpm.mjs"));
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return { command: process.execPath, args: [candidate] };
+  }
+
+  // Поиск в PATH: там может лежать готовый исполняемый файл
+  const pathEntries = (process.env.PATH ?? "").split(delimiter);
+  for (const entry of pathEntries) {
+    if (!entry) continue;
+    for (const name of ["pnpm.cmd", "pnpm.exe", "pnpm"]) {
+      const candidate = join(entry, name);
+      if (existsSync(candidate)) return { command: candidate, args: [] };
+    }
+  }
+
   return null;
 }
 
-const pnpmPath = findPnpm();
-if (!pnpmPath) {
+const pnpm = findPnpm();
+if (!pnpm) {
   console.error("Не найден pnpm. Установите его или выполните проверку вручную.");
   process.exit(1);
 }
 
 /** Запускает pnpm с нужными аргументами. */
 function runPnpm(args, options = {}) {
-  return execFileSync(process.execPath, [pnpmPath, ...args], { encoding: "utf8", ...options });
+  return execFileSync(pnpm.command, [...pnpm.args, ...args], { encoding: "utf8", ...options });
 }
 
 let passed = 0;

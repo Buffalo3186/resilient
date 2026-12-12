@@ -11,8 +11,8 @@
  * отдаёт согласованный снимок: все значения из одного состояния блокчейна.
  */
 
-import { JsonRpcClient } from "@resilient/rpc";
-import { TransportError } from "@resilient/rpc";
+import { JsonRpcClient } from "@resilient-labs/rpc";
+import { TransportError } from "@resilient-labs/rpc";
 
 import { tronFromHex41, tronToHex41 } from "./address.ts";
 import { formatUnits, fromHexQuantity } from "./units.ts";

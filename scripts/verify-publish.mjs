@@ -19,6 +19,24 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, "..");
 const sandbox = join(root, ".pack-check");
 
+/**
+ * Приводит путь к прямым слэшам.
+ *
+ * Нужно и для JSON, и для YAML: обратный слэш там управляющий символ,
+ * и путь вида C:\Пенсия ломает разбор файла — на кириллице \П читается
+ * как escape-последовательность. Ошибка проявляется только на путях
+ * с не-ASCII символами, поэтому её легко не заметить.
+ */
+const toPosix = (value) => value.replace(/\\/g, "/");
+
+/**
+ * Приводит путь к прямым слэшам.
+ *
+ * Нужно и для JSON, и для YAML: в JSON обратный слэш — управляющий символ,
+ * и путь вида C:\Пенсия ломает разбор файла (на кириллице \П читается
+ * как escape-последовательность). В YAML по той же причине.
+ */
+
 // Для упаковки и установки нужен пакетный менеджер.
 //
 // Используем pnpm: он есть и в CI (ставится отдельным экшеном),
@@ -273,7 +291,7 @@ mkdirSync(sandbox, { recursive: true });
 /** Собирает tarball пакета и возвращает путь.
  *
  * Имя архива задаём сами через --out. Без этого pnpm называет файл
- * по имени пакета, и для скоупа @resilient/rpc получается
+ * по имени пакета, и для скоупа @resilient-labs/rpc получается
  * resilient-rpc-0.1.0.tgz — разбирать такой вывод регуляркой ненадёжно.
  */
 function pack(packageDir, outFile) {
@@ -285,7 +303,7 @@ function pack(packageDir, outFile) {
 const rpcDir = join(root, "packages", "rpc");
 const chainsDir = join(root, "packages", "chains");
 
-console.log("── @resilient/rpc ──");
+console.log("── @resilient-labs/rpc ──");
 const rpcTarball = pack(rpcDir, "resilient-rpc.tgz");
 check("tarball собран", existsSync(rpcTarball), rpcTarball.split(/[\\/]/).pop());
 
@@ -316,7 +334,7 @@ check("указан репозиторий", typeof rpcManifest.repository?.url 
 check("указан автор", Boolean(rpcManifest.author));
 check("указано, куда писать об ошибках", typeof rpcManifest.bugs?.url === "string");
 
-console.log("\n── @resilient/chains ──");
+console.log("\n── @resilient-labs/chains ──");
 const chainsTarball = pack(chainsDir, "resilient-chains.tgz");
 check("tarball собран", existsSync(chainsTarball), chainsTarball.split(/[\\/]/).pop());
 
@@ -329,8 +347,8 @@ check("исходники не попали", !chainsFiles.some((f) => f.include
 const chainsManifest = JSON.parse(tarballFile(chainsTarball, "package/package.json"));
 check(
   "workspace-зависимость заменена версией",
-  /^\^\d+\.\d+\.\d+$/.test(chainsManifest.dependencies?.["@resilient/rpc"] ?? ""),
-  chainsManifest.dependencies?.["@resilient/rpc"],
+  /^\^\d+\.\d+\.\d+$/.test(chainsManifest.dependencies?.["@resilient-labs/rpc"] ?? ""),
+  chainsManifest.dependencies?.["@resilient-labs/rpc"],
 );
 
 console.log("\n═══ Установка в чистый проект ═══\n");
@@ -338,14 +356,13 @@ console.log("\n═══ Установка в чистый проект ══�
 const consumer = join(sandbox, "consumer");
 mkdirSync(consumer, { recursive: true });
 
-// @resilient/chains зависит от @resilient/rpc по версии, которой в реестре
+// @resilient-labs/chains зависит от @resilient-labs/rpc по версии, которой в реестре
 // ещё нет. Установка должна взять локальный архив — так же поступит
 // заказчик, если ставит библиотеку из файла.
 //
 // Подмена зависимости делается по-разному: npm читает поле overrides
 // в package.json, pnpm 11 — секцию overrides в pnpm-workspace.yaml.
 // Заполняем оба места, чтобы проверка работала с любым менеджером.
-const toPosix = (value) => value.replace(/\\/g, "/");
 
 writeFileSync(
   join(consumer, "package.json"),
@@ -356,11 +373,14 @@ writeFileSync(
       private: true,
       type: "module",
       dependencies: {
-        "@resilient/rpc": `file:${rpcTarball}`,
-        "@resilient/chains": `file:${chainsTarball}`,
+        // Пути пишем с прямыми слэшами: в JSON обратный слэш — управляющий
+        // символ, и путь вида C:\Пенсия ломает разбор файла. Особенно это
+        // заметно на каталогах с кириллицей: \П читается как escape-последовательность.
+        "@resilient-labs/rpc": `file:${toPosix(rpcTarball)}`,
+        "@resilient-labs/chains": `file:${toPosix(chainsTarball)}`,
       },
       overrides: {
-        "@resilient/rpc": `file:${rpcTarball}`,
+        "@resilient-labs/rpc": `file:${toPosix(rpcTarball)}`,
       },
     },
     null,
@@ -371,18 +391,18 @@ writeFileSync(
 // Пути в YAML пишем с прямыми слэшами — обратный слэш там управляющий символ.
 writeFileSync(
   join(consumer, "pnpm-workspace.yaml"),
-  `packages: []\noverrides:\n  "@resilient/rpc": "file:${toPosix(rpcTarball)}"\n`,
+  `packages: []\noverrides:\n  "@resilient-labs/rpc": "file:${toPosix(rpcTarball)}"\n`,
 );
 
 runTool(["install", "--ignore-scripts"], { cwd: consumer, stdio: "inherit" });
-check("пакеты установились", existsSync(join(consumer, "node_modules", "@resilient", "rpc")));
-check("связь между пакетами работает", existsSync(join(consumer, "node_modules", "@resilient", "chains")));
+check("пакеты установились", existsSync(join(consumer, "node_modules", "@resilient-labs", "rpc")));
+check("связь между пакетами работает", existsSync(join(consumer, "node_modules", "@resilient-labs", "chains")));
 
 // Проверяем ESM-импорт
 writeFileSync(
   join(consumer, "esm-check.mjs"),
-  `import { ResilientClient, TransportError, JsonRpcClient, poll } from "@resilient/rpc";
-import { ChainClient, TESTNETS, validateAddress, formatUnits } from "@resilient/chains";
+  `import { ResilientClient, TransportError, JsonRpcClient, poll } from "@resilient-labs/rpc";
+import { ChainClient, TESTNETS, validateAddress, formatUnits } from "@resilient-labs/chains";
 
 const results = [];
 results.push(["ResilientClient", typeof ResilientClient === "function"]);
@@ -417,8 +437,8 @@ for (const [name, ok] of esmResults) {
 // Проверяем CJS-require
 writeFileSync(
   join(consumer, "cjs-check.cjs"),
-  `const rpc = require("@resilient/rpc");
-const chains = require("@resilient/chains");
+  `const rpc = require("@resilient-labs/rpc");
+const chains = require("@resilient-labs/chains");
 console.log(JSON.stringify([
   ["require rpc", typeof rpc.ResilientClient === "function"],
   ["require chains", typeof chains.ChainClient === "function"],
@@ -447,9 +467,9 @@ cpSync(join(root, "node_modules", "typescript"), join(consumer, "node_modules", 
 
 writeFileSync(
   join(consumer, "types-check.ts"),
-  `import { ResilientClient, TransportError, JsonRpcClient } from "@resilient/rpc";
-import { ChainClient, TESTNETS, validateAddress } from "@resilient/chains";
-import type { Portfolio, Asset, ChainConfig } from "@resilient/chains";
+  `import { ResilientClient, TransportError, JsonRpcClient } from "@resilient-labs/rpc";
+import { ChainClient, TESTNETS, validateAddress } from "@resilient-labs/chains";
+import type { Portfolio, Asset, ChainConfig } from "@resilient-labs/chains";
 
 const client: ResilientClient = new ResilientClient({ timeout: 5000 });
 const rpc: JsonRpcClient = new JsonRpcClient({ endpoints: ["https://a.test", "https://b.test"] });

@@ -132,7 +132,7 @@ console.log(`  ${green("✓")} токен действителен, пользо
 
 const status = await checkPublishRights(token);
 if (status === 200) {
-  console.log(yellow(`  ! пакет @resilient/rpc уже существует в реестре — проверьте версию`));
+  console.log(yellow(`  ! пакет @resilient-labs/rpc уже существует в реестре — проверьте версию`));
 }
 
 // Проверяем обход 2FA: без него публикация упадёт с 403

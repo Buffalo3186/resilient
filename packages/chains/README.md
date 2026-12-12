@@ -1,4 +1,4 @@
-# @resilient/chains
+# @resilient-labs/chains
 
 Адаптеры блокчейнов с единым интерфейсом. Читает балансы, историю и комиссии
 из EVM-сетей, Solana и TRON — одинаковым кодом.
@@ -8,13 +8,13 @@
 с байтом `0x41`, а у Solana комиссия считается в лампортах.
 
 ```bash
-npm install @resilient/chains
+npm install @resilient-labs/chains
 ```
 
 ## За 5 минут
 
 ```ts
-import { ChainClient, TESTNETS } from "@resilient/chains";
+import { ChainClient, TESTNETS } from "@resilient-labs/chains";
 
 const client = new ChainClient();
 
@@ -98,7 +98,7 @@ for (const item of items) {
 ### Проверка адресов
 
 ```ts
-import { validateAddress } from "@resilient/chains";
+import { validateAddress } from "@resilient-labs/chains";
 
 validateAddress("evm", "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed");
 // { ok: true }
@@ -132,7 +132,7 @@ Keccak-256 и SHA-256 реализованы внутри — пакет не т
 вернёт `9007199254740992`, и кошелёк покажет неверный баланс.
 
 ```ts
-import { formatUnits, parseUnits, compareUnits } from "@resilient/chains";
+import { formatUnits, parseUnits, compareUnits } from "@resilient-labs/chains";
 
 formatUnits("63586179527370185470", 18);
 // "63.58617952737018547" — точность сохранена
@@ -152,7 +152,7 @@ compareUnits(balance, addUnits(amount, fee)) >= 0;
 `TESTNETS` — просто описание. Можно собрать своё:
 
 ```ts
-import { ChainClient } from "@resilient/chains";
+import { ChainClient } from "@resilient-labs/chains";
 
 const myChain = {
   id: "mainnet",
@@ -186,10 +186,10 @@ const portfolio = await client.portfolio(myChain, address);
 
 ## Обработка ошибок
 
-Пакет использует `TransportError` из `@resilient/rpc`:
+Пакет использует `TransportError` из `@resilient-labs/rpc`:
 
 ```ts
-import { TransportError } from "@resilient/rpc";
+import { TransportError } from "@resilient-labs/rpc";
 
 try {
   const portfolio = await client.portfolio(chain, address);
@@ -217,7 +217,7 @@ if (portfolio.failures.length) {
 ## Требования
 
 - Node 18+ или современный браузер
-- Зависимость: `@resilient/rpc`
+- Зависимость: `@resilient-labs/rpc`
 - ESM и CommonJS, типы TypeScript в комплекте
 
 ## Проверка

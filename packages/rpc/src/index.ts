@@ -1,5 +1,5 @@
 /**
- * @resilient/rpc — транспорт, который переживает сбои внешних сервисов.
+ * @resilient-labs/rpc — транспорт, который переживает сбои внешних сервисов.
  *
  * Что внутри:
  *  - `ResilientClient` — HTTP с таймаутами, повторами и ограничением нагрузки;
@@ -10,7 +10,7 @@
  *
  * Минимальный пример:
  * ```ts
- * import { JsonRpcClient } from "@resilient/rpc";
+ * import { JsonRpcClient } from "@resilient-labs/rpc";
  *
  * const rpc = new JsonRpcClient({
  *   endpoints: ["https://primary.example.com", "https://backup.example.com"],

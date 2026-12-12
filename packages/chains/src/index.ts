@@ -1,12 +1,12 @@
 /**
- * @resilient/chains — адаптеры блокчейнов с единым интерфейсом.
+ * @resilient-labs/chains — адаптеры блокчейнов с единым интерфейсом.
  *
  * Одинаково читает балансы, историю и комиссии из EVM-сетей, Solana и TRON.
  * Особенности каждой сети спрятаны внутри: наружу выходит `Portfolio`,
  * `HistoryItem` и `FeeEstimate`.
  *
  * ```ts
- * import { ChainClient, TESTNETS } from "@resilient/chains";
+ * import { ChainClient, TESTNETS } from "@resilient-labs/chains";
  *
  * const client = new ChainClient();
  * const portfolio = await client.portfolio(TESTNETS[0], "0xd8dA…6045");
@@ -14,7 +14,7 @@
  * ```
  */
 
-import { JsonRpcClient } from "@resilient/rpc";
+import { JsonRpcClient } from "@resilient-labs/rpc";
 
 import { evmAdapter, solanaAdapter, tronAdapter } from "./adapters.ts";
 import { TESTNETS } from "./networks.ts";

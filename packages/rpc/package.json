@@ -1,6 +1,6 @@
 {
-  "name": "@resilient/rpc",
-  "version": "0.1.0",
+  "name": "@resilient-labs/rpc",
+  "version": "0.1.1",
   "description": "Транспорт для внешних API, который переживает сбои: таймауты, повторы, ограничение частоты, резервные узлы и единые ошибки",
   "keywords": [
     "fetch",

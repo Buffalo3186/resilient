@@ -1,4 +1,4 @@
-# @resilient/rpc
+# @resilient-labs/rpc
 
 Транспорт для внешних API, который переживает сбои. Берёт на себя то, что
 в каждом проекте пишут заново и обычно плохо: таймауты, повторы, лимиты,
@@ -8,13 +8,13 @@
 чужие API — платежи, логистика, маркетплейсы, карты, погода.
 
 ```bash
-npm install @resilient/rpc
+npm install @resilient-labs/rpc
 ```
 
 ## За 5 минут
 
 ```ts
-import { ResilientClient, TransportError } from "@resilient/rpc";
+import { ResilientClient, TransportError } from "@resilient-labs/rpc";
 
 const api = new ResilientClient({ timeout: 10_000 });
 
@@ -39,7 +39,7 @@ try {
 Если у сервиса несколько адресов — запрос сам уйдёт на живой:
 
 ```ts
-import { JsonRpcClient, TransportError } from "@resilient/rpc";
+import { JsonRpcClient, TransportError } from "@resilient-labs/rpc";
 
 const rpc = new JsonRpcClient({
   endpoints: [
@@ -169,7 +169,7 @@ api.breakerState(); // { "https://node-a…": { failures: 5, openMs: 28400 } }
 Опрос с таймаутом — то, что обычно пишут руками и забывают ограничить:
 
 ```ts
-import { poll } from "@resilient/rpc";
+import { poll } from "@resilient-labs/rpc";
 
 const paid = await poll(
   async () => {

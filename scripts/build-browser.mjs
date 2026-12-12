@@ -39,8 +39,8 @@ const MODULES = [
 
 /** Разбирает относительный импорт в идентификатор модуля. */
 function resolveImport(fromId, specifier) {
-  // Пакетный импорт: @resilient/rpc -> rpc/index
-  if (specifier === "@resilient/rpc") return "rpc/index";
+  // Пакетный импорт: @resilient-labs/rpc -> rpc/index
+  if (specifier === "@resilient-labs/rpc") return "rpc/index";
 
   const [fromPackage] = fromId.split("/");
   const relative = specifier.replace(/^\.\//, "").replace(/\.js$/, "");
@@ -166,7 +166,7 @@ function bundle() {
 
   const banner = `/*!
  * Resilient — транспорт с повторами и адаптеры блокчейнов.
- * Собрано из @resilient/rpc и @resilient/chains для демонстрационного стенда.
+ * Собрано из @resilient-labs/rpc и @resilient-labs/chains для демонстрационного стенда.
  * Лицензия MIT.
  */
 `;

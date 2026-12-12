@@ -19,7 +19,7 @@
 | Репозиторий создан и код загружен | ✓ https://github.com/Buffalo3186/resilient |
 | CI на трёх системах и двух версиях Node | ✓ все 7 задач зелёные |
 | `publishConfig: access public` | ✓ в обоих пакетах |
-| Имена `@resilient/rpc` и `@resilient/chains` | ✓ свободны на npm |
+| Имена `@resilient-labs/rpc` и `@resilient-labs/chains` | ✓ свободны на npm |
 
 ## Шаг 1. Создать аккаунт npm и войти
 
@@ -124,22 +124,22 @@ np publish --access public --no-git-checks
 ## Шаг 3. Проверить
 
 ```powershell
-np view @resilient/rpc version
-np view @resilient/chains version
+np view @resilient-labs/rpc version
+np view @resilient-labs/chains version
 ```
 
 Страницы пакетов:
 
-- https://www.npmjs.com/package/@resilient/rpc
-- https://www.npmjs.com/package/@resilient/chains
+- https://www.npmjs.com/package/@resilient-labs/rpc
+- https://www.npmjs.com/package/@resilient-labs/chains
 
 Проверьте установку в чистом каталоге:
 
 ```powershell
 mkdir C:\temp\проверка; cd C:\temp\проверка
 np init -y
-np add @resilient/rpc @resilient/chains
-node -e "const {ChainClient}=require('@resilient/chains'); console.log(typeof ChainClient)"
+np add @resilient-labs/rpc @resilient-labs/chains
+node -e "const {ChainClient}=require('@resilient-labs/chains'); console.log(typeof ChainClient)"
 ```
 
 ## Шаг 4. Поставить тег версии

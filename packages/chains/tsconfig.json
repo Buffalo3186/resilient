@@ -3,11 +3,11 @@
   "compilerOptions": {
     "noEmit": true,
     "types": ["node"],
-    // При проверке типов @resilient/rpc берётся из исходников, а не из dist.
+    // При проверке типов @resilient-labs/rpc берётся из исходников, а не из dist.
     // Иначе чистый клон репозитория не проходит проверку: пакет ещё
     // не собран, и TypeScript не находит его декларации.
     "paths": {
-      "@resilient/rpc": ["../rpc/src/index.ts"]
+      "@resilient-labs/rpc": ["../rpc/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts"]

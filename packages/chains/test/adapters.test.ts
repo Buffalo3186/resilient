@@ -9,7 +9,7 @@ import { describeSolanaError, evmAdapter, solanaAdapter, tronAdapter } from "../
 import { sepolia, solanaDevnet, tronNile } from "../src/networks.ts";
 import { validateAddress } from "../src/address.ts";
 import { formatUnits } from "../src/units.ts";
-import { TransportError } from "@resilient/rpc";
+import { TransportError } from "@resilient-labs/rpc";
 
 /**
  * Тесты адаптеров на записанных ответах узлов.

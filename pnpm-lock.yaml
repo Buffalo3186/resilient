@@ -17,7 +17,7 @@ importers:
 
   packages/chains:
     dependencies:
-      '@resilient/rpc':
+      '@resilient-labs/rpc':
         specifier: workspace:^
         version: link:../rpc
 

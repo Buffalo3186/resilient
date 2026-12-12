@@ -1,6 +1,6 @@
 // Публикация обоих пакетов в npm в правильном порядке.
 //
-// Порядок важен: @resilient/chains зависит от @resilient/rpc, и если
+// Порядок важен: @resilient-labs/chains зависит от @resilient-labs/rpc, и если
 // опубликовать их наоборот, установка chains будет ссылаться на пакет,
 // которого ещё нет в реестре.
 //
@@ -106,8 +106,8 @@ try {
 }
 
 const packages = [
-  { dir: join(root, "packages", "rpc"), name: "@resilient/rpc" },
-  { dir: join(root, "packages", "chains"), name: "@resilient/chains" },
+  { dir: join(root, "packages", "rpc"), name: "@resilient-labs/rpc" },
+  { dir: join(root, "packages", "chains"), name: "@resilient-labs/chains" },
 ];
 
 // Проверяем, что версия ещё не занята: повторная публикация той же
@@ -168,7 +168,7 @@ for (const pkg of packages) {
 
 console.log(green("Оба пакета опубликованы.\n"));
 console.log("Проверить:");
-console.log("  https://www.npmjs.com/package/@resilient/rpc");
-console.log("  https://www.npmjs.com/package/@resilient/chains\n");
+console.log("  https://www.npmjs.com/package/@resilient-labs/rpc");
+console.log("  https://www.npmjs.com/package/@resilient-labs/chains\n");
 console.log(yellow("Не забудьте добавить раздел в CHANGELOG.md и поставить тег:"));
 console.log("  git tag v0.1.0 && git push origin v0.1.0\n");

@@ -1,6 +1,6 @@
 {
-  "name": "@resilient/chains",
-  "version": "0.1.0",
+  "name": "@resilient-labs/chains",
+  "version": "0.1.2",
   "description": "Адаптеры блокчейнов с единым интерфейсом: балансы, история и комиссии из EVM-сетей, Solana и TRON",
   "keywords": [
     "blockchain",
@@ -55,7 +55,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@resilient/rpc": "workspace:^"
+    "@resilient-labs/rpc": "workspace:^"
   },
   "scripts": {
     "build": "node ../../scripts/build.mjs",

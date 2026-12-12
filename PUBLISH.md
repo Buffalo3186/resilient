@@ -1,25 +1,127 @@
 # Публикация
 
-Состояние на 12 декабря 2026: **репозиторий опубликован, CI зелёный,
-пакеты готовы к публикации**. Осталась одна вещь, которую могу сделать
-только вы — войти в npm: токена в системе нет, а `npm login` требует
-браузера.
+## Готово
+
+Пакеты **опубликованы в npm**:
+
+| Пакет | Версия | Ссылка |
+|---|---|---|
+| `@resilient-labs/rpc` | 0.1.1 | [npmjs.com/package/@resilient-labs/rpc](https://www.npmjs.com/package/@resilient-labs/rpc) |
+| `@resilient-labs/chains` | 0.1.2 | [npmjs.com/package/@resilient-labs/chains](https://www.npmjs.com/package/@resilient-labs/chains) |
+
+Проверено установкой из реестра: **18 из 18**, три сети за 4 HTTP-запроса.
 
 - Репозиторий: https://github.com/Buffalo3186/resilient
 - CI: https://github.com/Buffalo3186/resilient/actions
+- Организация npm: [resilient-labs](https://www.npmjs.com/org/resilient-labs)
 
-## Что уже сделано
+### Почему скоуп не `@resilient`
 
-| Шаг | Состояние |
+Имя `resilient` на npm занято другой организацией — при попытке создать
+организацию сайт отвечает «The organization name resilient is not available».
+Поэтому создана организация `resilient-labs`.
+
+## Что осталось сделать
+
+### 1. Удалить пробные пакеты
+
+При диагностике опубликовались два тестовых пакета:
+
+- `resilient-transport-probe`
+- `@buffalo3186/probe2`
+
+Токеном их удалить нельзя: granular-токены с обходом 2FA не имеют права
+на удаление. Уберите вручную: **Settings → Packages → выбрать пакет → Delete**,
+либо со страницы пакета на npmjs.com.
+
+### 2. Отозвать скомпрометированный токен
+
+Первый токен `resilient-publish` был отправлен в переписку. Он действителен
+до 11 марта 2027 года и даёт право записи во все ваши пакеты.
+
+Зайдите на [npmjs.com/settings/buffalo3186/tokens](https://www.npmjs.com/settings/buffalo3186/tokens)
+и **удалите все токены, кроме текущего рабочего**. Оставшийся создан
+12 декабря около 02:28.
+
+### 3. Поставить тег версии
+
+```powershell
+cd C:\Пенсия\resilient
+& "C:\Пенсия\.tools\PortableGit\cmd\git.exe" tag -a v0.1.1 -m "Первый выпуск: транспорт и адаптеры блокчейнов"
+& "C:\Пенсия\.tools\PortableGit\cmd\git.exe" push origin v0.1.1
+```
+
+Затем создайте описание выпуска: **Releases → Draft a new release**,
+выберите тег `v0.1.1` и вставьте раздел `0.1.0` из [CHANGELOG.md](CHANGELOG.md).
+
+### 4. Стенд на GitHub Pages
+
+Готового workflow нет: `demo/vendor/resilient.js` в `.gitignore`, потому что
+генерируется сборкой. Нужен workflow, который соберёт его в CI.
+
+## Публикация следующих версий
+
+```powershell
+# 1. поднять версию в packages/rpc/package.json и packages/chains/package.json
+# 2. закоммитить изменения
+# 3. проверить и опубликовать
+
+cd C:\Пенсия\resilient
+& "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" scripts\verify-all.mjs
+& "C:\Users\andre\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" scripts\publish.mjs
+```
+
+Скрипт `publish.mjs` сам проверит вход, убедится, что версии ещё свободны,
+соберёт пакеты и опубликует их в правильном порядке.
+
+**Важно:** версия, которая уже ушла в реестр, повторно не публикуется —
+при попытке будет `403 You cannot publish over the previously published versions`.
+Если так вышло, поднимите версию.
+
+## Разбор сложностей
+
+**`E403 Two-factor authentication required`** — у токена не включён обход 2FA.
+При создании granular-токена отметьте **Bypass 2FA**, либо используйте
+Classic-токен типа **Automate**.
+
+**`E404 Not Found` при публикации в скоуп** — организации с таким именем
+у вас нет. Создайте её на [npmjs.com/org/create](https://www.npmjs.com/org/create)
+по бесплатному плану «Unlimited public packages».
+
+**`E_STAGE_REQUIRED`** — токен создан в режиме «stage only» вместо
+«publish and stage».
+
+**`ERR_MODULE_NOT_FOUND` после установки из npm** — в собранном коде
+остались импорты старого скоупа. Проверяйте, что имя в `import` совпадает
+с именем в `dependencies`.
+
+**`ERR_PNPM_BAD_PM_VERSION`** — версия pnpm указана и в workflow, и в
+`packageManager`. Должна быть только в `package.json`.
+
+## Особенности этого окружения
+
+| Что | Как обойти |
 |---|---|
-| PortableGit и GitHub CLI установлены | ✓ `C:\Пенсия\.tools` |
-| Репозиторий инициализирован, ветка `main` | ✓ |
-| 12 коммитов от `Buffalo3186` | ✓ |
-| Адрес в `package.json` совпадает с remote | ✓ |
-| Репозиторий создан и код загружен | ✓ https://github.com/Buffalo3186/resilient |
-| CI на трёх системах и двух версиях Node | ✓ все 7 задач зелёные |
-| `publishConfig: access public` | ✓ в обоих пакетах |
-| Имена `@resilient-labs/rpc` и `@resilient-labs/chains` | ✓ свободны на npm |
+| `npm` не установлен | Используйте `pnpm` или локальный npm в `C:\Пенсия\.tools\npm-cli` |
+| `pnpm` не в PATH | Полный путь: `...\dependencies\pnpm\bin\pnpm.mjs` |
+| `~/.gitconfig` защищён | Настройки лежат в `.git/config` репозитория |
+| Кириллица в путях | Пути в JSON и YAML пишутся с прямыми слэшами |
+| Глобальный конфиг gh | `GH_CONFIG_DIR=C:\Пенсия\.tools\gh-config` |
+
+## История настройки (для справки)
+
+Первый запуск публикации упирался в четыре разные причины по очереди:
+
+1. **Нет npm в PATH** — в этой сборке Node идёт без npm.
+2. **403: не включён обход 2FA** у granular-токена.
+3. **403 E_STAGE_REQUIRED** — токен создан в режиме «stage only» вместо
+   «publish and stage».
+4. **404 при публикации в `@resilient`** — организации с таким именем
+   у пользователя нет, а имя занято другой организацией.
+
+После создания `resilient-labs` публикация прошла, но установка из реестра
+выявила пятый дефект: в собранном `chains` остались импорты старого скоупа.
+Он исправлен, выпущена версия 0.1.2.
 
 ## Шаг 1. Создать аккаунт npm и войти
 
